@@ -1,0 +1,209 @@
+package com.cazka.telemetry.telemetry.application;
+
+import com.cazka.telemetry.common.error.TelemetryException;
+import com.cazka.telemetry.telemetry.api.dto.IngestTelemetryRequest;
+import com.cazka.telemetry.telemetry.api.dto.IngestTelemetryResponse;
+import com.cazka.telemetry.telemetry.api.dto.PowerCurvePointResponse;
+import com.cazka.telemetry.telemetry.api.dto.PowerCurveResponse;
+import com.cazka.telemetry.telemetry.domain.DeviceContext;
+import com.cazka.telemetry.telemetry.domain.ReadingType;
+import com.cazka.telemetry.telemetry.domain.ResolveDeviceContextPort;
+import com.cazka.telemetry.telemetry.infrastructure.DeviceTelemetryJpaEntity;
+import com.cazka.telemetry.telemetry.infrastructure.SpringDataDeviceTelemetryRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class TelemetryService {
+
+    private static final Logger log = LoggerFactory.getLogger(TelemetryService.class);
+
+    private static final BigDecimal MAX_VOLTAGE_V = new BigDecimal("9999.99");
+    private static final BigDecimal MAX_CURRENT_A = new BigDecimal("999.999");
+    private static final BigDecimal MAX_POWER_W = new BigDecimal("999999.99");
+    private static final BigDecimal MAX_ENERGY_WH = new BigDecimal("9999999999.99");
+
+    private final SpringDataDeviceTelemetryRepository repository;
+    private final ResolveDeviceContextPort resolveDeviceContextPort;
+    private final Clock clock;
+
+    public TelemetryService(
+            SpringDataDeviceTelemetryRepository repository,
+            ResolveDeviceContextPort resolveDeviceContextPort,
+            Clock clock) {
+        this.repository = repository;
+        this.resolveDeviceContextPort = resolveDeviceContextPort;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public IngestTelemetryResponse ingest(IngestTelemetryRequest request) {
+        BigDecimal voltageV = validateAndScale("voltageV", request.getVoltageV(), MAX_VOLTAGE_V, 2);
+        BigDecimal currentA = validateAndScale("currentA", request.getCurrentA(), MAX_CURRENT_A, 3);
+        BigDecimal powerW = validateAndScale("powerW", request.getPowerW(), MAX_POWER_W, 2);
+        BigDecimal energyWh = validateAndScale("energyWh", request.getEnergyWh(), MAX_ENERGY_WH, 2);
+
+        ReadingType readingType =
+                request.getReadingType() != null ? request.getReadingType() : ReadingType.PERIODIC;
+        Instant recordedAt =
+                request.getRecordedAt() != null ? request.getRecordedAt() : clock.instant();
+
+        UUID lockerId = request.getLockerId();
+        UUID stationId = request.getStationId();
+
+        if (lockerId == null || stationId == null) {
+            DeviceContext context = resolveDeviceContextPort.resolve(request.getDeviceId());
+            if (context.isRevoked()) {
+                throw new TelemetryException(
+                        "ERR_DEVICE_REVOKED",
+                        "Perangkat dalam status REVOKED tidak dapat mengirim telemetri",
+                        HttpStatus.FORBIDDEN);
+            }
+            if (lockerId == null) {
+                lockerId = context.getLockerId();
+            }
+            if (stationId == null) {
+                stationId = context.getStationId();
+            }
+        }
+
+        if (lockerId == null || stationId == null) {
+            throw new TelemetryException(
+                    "ERR_DEVICE_CONTEXT_INCOMPLETE",
+                    "Konteks lockerId dan stationId perangkat tidak lengkap",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+
+        Optional<DeviceTelemetryJpaEntity> duplicate =
+                repository.findFirstByDeviceIdAndReadingTypeAndRecordedAt(
+                        request.getDeviceId(), readingType, recordedAt);
+        if (duplicate.isPresent()) {
+            log.info(
+                    "Duplicate telemetry replay ignored: deviceId={}, readingType={}, recordedAt={}",
+                    request.getDeviceId(),
+                    readingType,
+                    recordedAt);
+            return toIngestResponse(duplicate.get(), true, false);
+        }
+
+        boolean energyAnomaly = false;
+        Optional<DeviceTelemetryJpaEntity> latestForDevice =
+                repository.findFirstByDeviceIdOrderByRecordedAtDesc(request.getDeviceId());
+        if (latestForDevice.isPresent()) {
+            DeviceTelemetryJpaEntity previous = latestForDevice.get();
+            if (previous.getRecordedAt().isBefore(recordedAt)
+                    && energyWh.compareTo(previous.getEnergyWh()) < 0) {
+                energyAnomaly = true;
+                log.warn(
+                        "Energy meter decrease detected (preserving raw value): deviceId={}, sessionId={}, previousEnergyWh={}, currentEnergyWh={}",
+                        request.getDeviceId(),
+                        request.getSessionId(),
+                        previous.getEnergyWh(),
+                        energyWh);
+            }
+        }
+
+        DeviceTelemetryJpaEntity entity = new DeviceTelemetryJpaEntity();
+        entity.setDeviceId(request.getDeviceId());
+        entity.setLockerId(lockerId);
+        entity.setStationId(stationId);
+        entity.setSessionId(request.getSessionId());
+        entity.setVoltageV(voltageV);
+        entity.setCurrentA(currentA);
+        entity.setPowerW(powerW);
+        entity.setEnergyWh(energyWh);
+        entity.setReadingType(readingType);
+        entity.setRecordedAt(recordedAt);
+
+        DeviceTelemetryJpaEntity saved = repository.save(entity);
+        return toIngestResponse(saved, false, energyAnomaly);
+    }
+
+    @Transactional(readOnly = true)
+    public PowerCurveResponse getPowerCurve(UUID sessionId) {
+        List<DeviceTelemetryJpaEntity> rows =
+                repository.findBySessionIdOrderByRecordedAtAsc(sessionId);
+        if (rows.isEmpty()) {
+            throw new TelemetryException(
+                    "ERR_TELEMETRY_NOT_FOUND",
+                    "Data telemetri untuk sesi tidak ditemukan",
+                    HttpStatus.NOT_FOUND);
+        }
+        List<PowerCurvePointResponse> points =
+                rows.stream()
+                        .map(row ->
+                                new PowerCurvePointResponse(
+                                        row.getId(),
+                                        row.getRecordedAt(),
+                                        row.getVoltageV(),
+                                        row.getCurrentA(),
+                                        row.getPowerW(),
+                                        row.getEnergyWh(),
+                                        row.getReadingType()))
+                        .toList();
+        return new PowerCurveResponse(sessionId, points.size(), points);
+    }
+
+    @Transactional(readOnly = true)
+    public IngestTelemetryResponse getLatestReading(UUID sessionId, ReadingType readingType) {
+        Optional<DeviceTelemetryJpaEntity> latest =
+                readingType != null
+                        ? repository.findFirstBySessionIdAndReadingTypeOrderByRecordedAtDesc(
+                                sessionId, readingType)
+                        : repository.findFirstBySessionIdOrderByRecordedAtDesc(sessionId);
+
+        DeviceTelemetryJpaEntity row =
+                latest.orElseThrow(() ->
+                        new TelemetryException(
+                                "ERR_TELEMETRY_NOT_FOUND",
+                                "Data telemetri untuk sesi tidak ditemukan",
+                                HttpStatus.NOT_FOUND));
+        return toIngestResponse(row, false, false);
+    }
+
+    private BigDecimal validateAndScale(
+            String fieldName, BigDecimal value, BigDecimal maxAllowed, int scale) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) < 0) {
+            throw new TelemetryException(
+                    "ERR_VALIDATION_FAILED",
+                    fieldName + " harus bernilai non-negatif",
+                    HttpStatus.BAD_REQUEST);
+        }
+        BigDecimal scaled = value.setScale(scale, RoundingMode.HALF_UP);
+        if (scaled.compareTo(maxAllowed) > 0) {
+            throw new TelemetryException(
+                    "ERR_VALIDATION_FAILED",
+                    fieldName + " melebihi batas maksimum " + maxAllowed,
+                    HttpStatus.BAD_REQUEST);
+        }
+        return scaled;
+    }
+
+    private IngestTelemetryResponse toIngestResponse(
+            DeviceTelemetryJpaEntity entity, boolean duplicate, boolean energyAnomaly) {
+        return new IngestTelemetryResponse(
+                entity.getId(),
+                entity.getDeviceId(),
+                entity.getLockerId(),
+                entity.getStationId(),
+                entity.getSessionId(),
+                entity.getVoltageV(),
+                entity.getCurrentA(),
+                entity.getPowerW(),
+                entity.getEnergyWh(),
+                entity.getReadingType(),
+                entity.getRecordedAt(),
+                duplicate,
+                energyAnomaly);
+    }
+}

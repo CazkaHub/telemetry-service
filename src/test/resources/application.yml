@@ -1,0 +1,32 @@
+spring:
+  cloud:
+    config:
+      enabled: false
+  config:
+    import: ""
+  datasource:
+    url: jdbc:h2:mem:cazka_telemetry_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-h2.sql
+
+cazka:
+  security:
+    jwt:
+      issuer: cazka-auth-service
+  telemetry:
+    device-registry-base-url: http://localhost:8082
+    connect-timeout-ms: 1000
+    read-timeout-ms: 2000
