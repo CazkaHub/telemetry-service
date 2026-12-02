@@ -30,3 +30,11 @@ cazka:
     device-registry-base-url: http://localhost:8082
     connect-timeout-ms: 1000
     read-timeout-ms: 2000
+
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    enabled: false
