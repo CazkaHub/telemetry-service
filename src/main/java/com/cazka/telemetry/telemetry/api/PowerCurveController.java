@@ -5,6 +5,7 @@ import com.cazka.telemetry.telemetry.api.dto.PowerCurveResponse;
 import com.cazka.telemetry.telemetry.application.TelemetryService;
 import java.time.Clock;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,15 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/telemetry")
+@RequiredArgsConstructor
 public class PowerCurveController {
 
     private final TelemetryService telemetryService;
     private final Clock clock;
-
-    public PowerCurveController(TelemetryService telemetryService, Clock clock) {
-        this.telemetryService = telemetryService;
-        this.clock = clock;
-    }
 
     @GetMapping("/sessions/{sessionId}/power-curve")
     public ResponseEntity<ApiResponse<PowerCurveResponse>> getPowerCurve(

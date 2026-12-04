@@ -8,6 +8,7 @@ import com.cazka.telemetry.telemetry.domain.ReadingType;
 import jakarta.validation.Valid;
 import java.time.Clock;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,15 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/internal/v1/telemetry")
+@RequiredArgsConstructor
 public class TelemetryInternalController {
 
     private final TelemetryService telemetryService;
     private final Clock clock;
-
-    public TelemetryInternalController(TelemetryService telemetryService, Clock clock) {
-        this.telemetryService = telemetryService;
-        this.clock = clock;
-    }
 
     @PostMapping("/ingest")
     public ResponseEntity<ApiResponse<IngestTelemetryResponse>> ingest(

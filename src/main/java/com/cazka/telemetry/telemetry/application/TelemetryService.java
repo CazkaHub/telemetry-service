@@ -17,16 +17,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class TelemetryService {
-
-    private static final Logger log = LoggerFactory.getLogger(TelemetryService.class);
 
     private static final BigDecimal MAX_VOLTAGE_V = new BigDecimal("9999.99");
     private static final BigDecimal MAX_CURRENT_A = new BigDecimal("999.999");
@@ -36,15 +36,6 @@ public class TelemetryService {
     private final SpringDataDeviceTelemetryRepository repository;
     private final ResolveDeviceContextPort resolveDeviceContextPort;
     private final Clock clock;
-
-    public TelemetryService(
-            SpringDataDeviceTelemetryRepository repository,
-            ResolveDeviceContextPort resolveDeviceContextPort,
-            Clock clock) {
-        this.repository = repository;
-        this.resolveDeviceContextPort = resolveDeviceContextPort;
-        this.clock = clock;
-    }
 
     @Transactional
     public IngestTelemetryResponse ingest(IngestTelemetryRequest request) {
@@ -113,17 +104,19 @@ public class TelemetryService {
             }
         }
 
-        DeviceTelemetryJpaEntity entity = new DeviceTelemetryJpaEntity();
-        entity.setDeviceId(request.getDeviceId());
-        entity.setLockerId(lockerId);
-        entity.setStationId(stationId);
-        entity.setSessionId(request.getSessionId());
-        entity.setVoltageV(voltageV);
-        entity.setCurrentA(currentA);
-        entity.setPowerW(powerW);
-        entity.setEnergyWh(energyWh);
-        entity.setReadingType(readingType);
-        entity.setRecordedAt(recordedAt);
+        DeviceTelemetryJpaEntity entity =
+                DeviceTelemetryJpaEntity.builder()
+                        .deviceId(request.getDeviceId())
+                        .lockerId(lockerId)
+                        .stationId(stationId)
+                        .sessionId(request.getSessionId())
+                        .voltageV(voltageV)
+                        .currentA(currentA)
+                        .powerW(powerW)
+                        .energyWh(energyWh)
+                        .readingType(readingType)
+                        .recordedAt(recordedAt)
+                        .build();
 
         DeviceTelemetryJpaEntity saved = repository.save(entity);
         return toIngestResponse(saved, false, energyAnomaly);
@@ -142,16 +135,21 @@ public class TelemetryService {
         List<PowerCurvePointResponse> points =
                 rows.stream()
                         .map(row ->
-                                new PowerCurvePointResponse(
-                                        row.getId(),
-                                        row.getRecordedAt(),
-                                        row.getVoltageV(),
-                                        row.getCurrentA(),
-                                        row.getPowerW(),
-                                        row.getEnergyWh(),
-                                        row.getReadingType()))
+                                PowerCurvePointResponse.builder()
+                                        .id(row.getId())
+                                        .recordedAt(row.getRecordedAt())
+                                        .voltageV(row.getVoltageV())
+                                        .currentA(row.getCurrentA())
+                                        .powerW(row.getPowerW())
+                                        .energyWh(row.getEnergyWh())
+                                        .readingType(row.getReadingType())
+                                        .build())
                         .toList();
-        return new PowerCurveResponse(sessionId, points.size(), points);
+        return PowerCurveResponse.builder()
+                .sessionId(sessionId)
+                .totalPoints(points.size())
+                .points(points)
+                .build();
     }
 
     @Transactional(readOnly = true)
@@ -191,19 +189,20 @@ public class TelemetryService {
 
     private IngestTelemetryResponse toIngestResponse(
             DeviceTelemetryJpaEntity entity, boolean duplicate, boolean energyAnomaly) {
-        return new IngestTelemetryResponse(
-                entity.getId(),
-                entity.getDeviceId(),
-                entity.getLockerId(),
-                entity.getStationId(),
-                entity.getSessionId(),
-                entity.getVoltageV(),
-                entity.getCurrentA(),
-                entity.getPowerW(),
-                entity.getEnergyWh(),
-                entity.getReadingType(),
-                entity.getRecordedAt(),
-                duplicate,
-                energyAnomaly);
+        return IngestTelemetryResponse.builder()
+                .id(entity.getId())
+                .deviceId(entity.getDeviceId())
+                .lockerId(entity.getLockerId())
+                .stationId(entity.getStationId())
+                .sessionId(entity.getSessionId())
+                .voltageV(entity.getVoltageV())
+                .currentA(entity.getCurrentA())
+                .powerW(entity.getPowerW())
+                .energyWh(entity.getEnergyWh())
+                .readingType(entity.getReadingType())
+                .recordedAt(entity.getRecordedAt())
+                .duplicate(duplicate)
+                .energyAnomaly(energyAnomaly)
+                .build();
     }
 }

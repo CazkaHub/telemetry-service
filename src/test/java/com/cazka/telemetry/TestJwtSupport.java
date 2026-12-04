@@ -14,12 +14,13 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestJwtSupport {
 
     private static final KeyPair KEY_PAIR = generateKeyPair();
-
-    private TestJwtSupport() {}
 
     private static KeyPair generateKeyPair() {
         try {

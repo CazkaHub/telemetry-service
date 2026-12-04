@@ -48,17 +48,19 @@ class TelemetryPostgresTestcontainersTest {
     @Test
     void persistsAndQueriesTelemetryAgainstPostgres18ManualSchema() {
         UUID sessionId = UUID.randomUUID();
-        DeviceTelemetryJpaEntity entity = new DeviceTelemetryJpaEntity();
-        entity.setDeviceId(UUID.randomUUID());
-        entity.setLockerId(UUID.randomUUID());
-        entity.setStationId(UUID.randomUUID());
-        entity.setSessionId(sessionId);
-        entity.setVoltageV(new BigDecimal("221.35"));
-        entity.setCurrentA(new BigDecimal("1.425"));
-        entity.setPowerW(new BigDecimal("315.42"));
-        entity.setEnergyWh(new BigDecimal("12.50"));
-        entity.setReadingType(ReadingType.PERIODIC);
-        entity.setRecordedAt(Instant.parse("2026-05-01T12:00:00Z"));
+        DeviceTelemetryJpaEntity entity =
+                DeviceTelemetryJpaEntity.builder()
+                        .deviceId(UUID.randomUUID())
+                        .lockerId(UUID.randomUUID())
+                        .stationId(UUID.randomUUID())
+                        .sessionId(sessionId)
+                        .voltageV(new BigDecimal("221.35"))
+                        .currentA(new BigDecimal("1.425"))
+                        .powerW(new BigDecimal("315.42"))
+                        .energyWh(new BigDecimal("12.50"))
+                        .readingType(ReadingType.PERIODIC)
+                        .recordedAt(Instant.parse("2026-05-01T12:00:00Z"))
+                        .build();
 
         DeviceTelemetryJpaEntity saved = repository.save(entity);
         assertThat(saved.getId()).isNotNull();

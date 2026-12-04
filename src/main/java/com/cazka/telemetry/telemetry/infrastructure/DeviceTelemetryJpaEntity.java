@@ -12,9 +12,19 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
 @Table(name = "device_telemetries")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class DeviceTelemetryJpaEntity {
 
     @Id
@@ -51,94 +61,4 @@ public class DeviceTelemetryJpaEntity {
 
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
-
-    public DeviceTelemetryJpaEntity() {}
-
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public UUID getDeviceId() {
-        return deviceId;
-    }
-
-    public void setDeviceId(UUID deviceId) {
-        this.deviceId = deviceId;
-    }
-
-    public UUID getLockerId() {
-        return lockerId;
-    }
-
-    public void setLockerId(UUID lockerId) {
-        this.lockerId = lockerId;
-    }
-
-    public UUID getStationId() {
-        return stationId;
-    }
-
-    public void setStationId(UUID stationId) {
-        this.stationId = stationId;
-    }
-
-    public UUID getSessionId() {
-        return sessionId;
-    }
-
-    public void setSessionId(UUID sessionId) {
-        this.sessionId = sessionId;
-    }
-
-    public BigDecimal getVoltageV() {
-        return voltageV;
-    }
-
-    public void setVoltageV(BigDecimal voltageV) {
-        this.voltageV = voltageV;
-    }
-
-    public BigDecimal getCurrentA() {
-        return currentA;
-    }
-
-    public void setCurrentA(BigDecimal currentA) {
-        this.currentA = currentA;
-    }
-
-    public BigDecimal getPowerW() {
-        return powerW;
-    }
-
-    public void setPowerW(BigDecimal powerW) {
-        this.powerW = powerW;
-    }
-
-    public BigDecimal getEnergyWh() {
-        return energyWh;
-    }
-
-    public void setEnergyWh(BigDecimal energyWh) {
-        this.energyWh = energyWh;
-    }
-
-    public ReadingType getReadingType() {
-        return readingType;
-    }
-
-    public void setReadingType(ReadingType readingType) {
-        this.readingType = readingType;
-    }
-
-    public Instant getRecordedAt() {
-        return recordedAt;
-    }
-
-    public void setRecordedAt(Instant recordedAt) {
-        this.recordedAt = recordedAt;
-    }
 }

@@ -5,27 +5,24 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import java.security.KeyFactory;
 import java.security.interfaces.RSAPublicKey;
-import java.security.spec.X509EncodedKeySpec;
 import java.text.ParseException;
-import java.time.Instant;
-import java.util.Base64;
+import java.time.Clock;
 import java.util.Date;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class RsaJwtVerifier {
 
     private final RSAPublicKey publicKey;
-    private final String issuer;
-
-    public RsaJwtVerifier(TelemetryProperties properties) {
-        TelemetryProperties.Jwt jwt = properties.getSecurity().getJwt();
-        this.issuer = jwt.getIssuer();
-        this.publicKey = parsePublicKey(jwt.getPublicKey());
-    }
+    private final TelemetryProperties properties;
+    private final Clock clock;
 
     public VerificationResult verify(String token) {
         if (token == null || token.isBlank()) {
@@ -40,11 +37,12 @@ public class RsaJwtVerifier {
                 return VerificationResult.unauthorized();
             }
             JWTClaimsSet claims = signedJwt.getJWTClaimsSet();
+            String issuer = properties.getSecurity().getJwt().getIssuer();
             if (issuer != null && !issuer.isBlank() && !issuer.equals(claims.getIssuer())) {
                 return VerificationResult.unauthorized();
             }
             Date exp = claims.getExpirationTime();
-            if (exp == null || !exp.toInstant().isAfter(Instant.now())) {
+            if (exp == null || !exp.toInstant().isAfter(clock.instant())) {
                 return VerificationResult.expired();
             }
             UUID userId = UUID.fromString(claims.getSubject());
@@ -61,35 +59,12 @@ public class RsaJwtVerifier {
         }
     }
 
-    private RSAPublicKey parsePublicKey(String pem) {
-        if (pem == null || pem.isBlank()) {
-            throw new IllegalStateException(
-                    "Required JWT public key (cazka.security.jwt.public-key) is missing");
-        }
-        try {
-            String normalized =
-                    pem.replace("\\n", "\n")
-                            .replace("-----BEGIN PUBLIC KEY-----", "")
-                            .replace("-----END PUBLIC KEY-----", "")
-                            .replaceAll("\\s+", "");
-            byte[] decoded = Base64.getDecoder().decode(normalized);
-            KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-            return (RSAPublicKey) keyFactory.generatePublic(new X509EncodedKeySpec(decoded));
-        } catch (Exception ex) {
-            throw new IllegalStateException(
-                    "Invalid RSA X.509 public key configuration for RS256 verification", ex);
-        }
-    }
-
+    @Getter
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
     public static class VerificationResult {
 
         private final JwtPrincipal principal;
         private final String errorCode;
-
-        private VerificationResult(JwtPrincipal principal, String errorCode) {
-            this.principal = principal;
-            this.errorCode = errorCode;
-        }
 
         public static VerificationResult valid(JwtPrincipal principal) {
             return new VerificationResult(principal, null);
@@ -105,14 +80,6 @@ public class RsaJwtVerifier {
 
         public boolean isValid() {
             return principal != null;
-        }
-
-        public JwtPrincipal getPrincipal() {
-            return principal;
-        }
-
-        public String getErrorCode() {
-            return errorCode;
         }
     }
 }
